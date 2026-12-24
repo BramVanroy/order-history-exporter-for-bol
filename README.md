@@ -43,7 +43,40 @@ The extension works on the Dutch-language order pages of Belgium (`bol.com/be/nl
 
 ## Installation
 
-You have to build the extension from the source code. You need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22.22.2 or later in the 22.x series, or 24.15 or later in the 24.x series.
+The extension is only available as a download on GitHub. It is not in the Chrome Web Store, Edge Add-ons or Firefox Add-ons.
+
+### Chrome, Edge and other Chromium-based browsers
+
+1. Open the [latest release](https://github.com/BramVanroy/order-history-exporter-for-bol/releases/latest) and download the file that ends in `-chrome.zip` under "Assets". The "Source code" files do not contain a working extension.
+2. Unzip the file into a folder that you will keep, for example `Documents/bol-exporter`. The browser loads the extension from this folder, so do not move or delete it.
+3. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+4. Enable "Developer mode".
+5. Click "Load unpacked" and select the folder that contains the file `manifest.json`.
+
+The browser can show a warning about extensions in developer mode, because the extension does not come from a store.
+
+### Firefox
+
+You need Firefox 142 or later. The extension is not signed by Mozilla, so Firefox can only load it temporarily and removes it when it closes.
+
+1. Download the file that ends in `-firefox.zip` from the [latest release](https://github.com/BramVanroy/order-history-exporter-for-bol/releases/latest) and unzip it.
+2. Open `about:debugging` and click "This Firefox".
+3. Click "Load Temporary Add-on" and select the file `manifest.json` in the unzipped folder.
+
+Repeat steps 2 and 3 after each restart of Firefox. The saved progress of earlier exports can be lost when Firefox removes the extension.
+
+### Update to a new version
+
+The extension does not update itself. To hear about new versions, click "Watch" > "Custom" > "Releases" on the GitHub page.
+
+1. Download the new zip file.
+2. Delete the files in the folder of the extension and unzip the new files into the same folder. In a different folder, the browser treats it as a new extension without your saved progress.
+3. Click the reload button of the extension on the extensions page.
+4. Refresh the bol.com tab.
+
+### Build from the source code
+
+You need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22.22.2 or later in the 22.x series, or 24.15 or later in the 24.x series.
 
 ```bash
 git clone https://github.com/BramVanroy/order-history-exporter-for-bol.git
@@ -52,13 +85,7 @@ npm install
 npm run build
 ```
 
-Then load the extension:
-
-- Chrome: open `chrome://extensions`, enable "Developer mode", click "Load unpacked" and select the folder `dist/chrome`.
-- Edge: open `edge://extensions` and follow the same steps.
-- Firefox (142 or later): open `about:debugging`, click "This Firefox" and "Load Temporary Add-on", and select the file `dist/firefox/manifest.json`. Firefox removes a temporary add-on when it closes, so you have to load it again after a restart.
-
-To update, run `git pull`, `npm install` and `npm run build`. Then click the reload button of the extension on the extensions page and refresh the bol.com tab.
+Then load the folder `dist/chrome`, or the file `dist/firefox/manifest.json`, in the same way as above. To update, run `git pull`, `npm install` and `npm run build`, and reload the extension.
 
 ## Usage
 
@@ -306,7 +333,15 @@ If bol.com changes its pages, the selectors in `src/content/parsers.ts` and the 
 
 ### Releases
 
-Push a tag such as `v1.2.3` to start `.github/workflows/release.yml`. It creates a GitHub release and publishes to the Chrome Web Store and Firefox Add-ons, which requires the secrets that are listed at the top of that file. Tags such as `v1.2.3-beta.1` only create a GitHub release.
+[Releases on GitHub](https://github.com/BramVanroy/order-history-exporter-for-bol/releases) are the only way in which this extension is published. Each release has a version number, a list of changes and one zip file per browser. GitHub Actions builds these files from the tagged source code.
+
+To make a new release:
+
+1. Run `npm run bump -- bugfix` (or `minor` or `major`) to update the version in `package.json`, `package-lock.json` and both manifests.
+2. Commit the change and push it to `main`.
+3. Create a tag with the same version and push it, for example `git tag v0.1.1` and `git push origin v0.1.1`.
+
+The tag starts `.github/workflows/release.yml`. This workflow runs the checks and tests, builds the extension for both browsers, and creates the release with the zip files. It stops without a release if a check fails or if the tag does not match the version in the manifests. A tag with a suffix, such as `v0.2.0-beta.1`, creates a pre-release, which the "latest release" link skips.
 
 ## Contributing
 

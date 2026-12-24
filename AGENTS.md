@@ -38,7 +38,8 @@ It combines project-specific workflows with general engineering guardrails.
 
 1. Keep the notice at the top of `README.md`: the credit to the original Amazon exporter, the statement that this version is vibe-coded, and the statement that there are no guarantees and that all risk is for the user.
 2. Do not promise safety, privacy or correctness anywhere. Describe what the code does.
-3. Update `README.md` when options, fields, permissions, messages, saved data or limitations change.
+3. GitHub releases are the only release channel. Do not add publishing to browser stores.
+4. Update `README.md` when options, fields, permissions, messages, saved data or limitations change.
 
 ## Safety and Scope
 
