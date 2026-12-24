@@ -1,0 +1,182 @@
+{
+  "extensionName": {
+    "message": "Bestelgeschiedenis exporteren voor Bol"
+  },
+  "extensionDescription": {
+    "message": "Exporteer je bestelgeschiedenis op bol.com als JSON- of CSV-bestand"
+  },
+  "popupTitle": {
+    "message": "Bol-bestellingen exporteren"
+  },
+  "wrongPageWarning": {
+    "message": "Open je besteloverzicht op bol.com om deze extensie te gebruiken."
+  },
+  "goToOrderHistory": {
+    "message": "Naar het besteloverzicht"
+  },
+  "exportRange": {
+    "message": "Periode"
+  },
+  "exportAllOrders": {
+    "message": "Alle bestellingen exporteren"
+  },
+  "selectDateRange": {
+    "message": "Periode kiezen"
+  },
+  "startDate": {
+    "message": "Begindatum:"
+  },
+  "endDate": {
+    "message": "Einddatum:"
+  },
+  "exportFormat": {
+    "message": "Bestandsformaat"
+  },
+  "exportOrders": {
+    "message": "Bestellingen exporteren"
+  },
+  "includeDetails": {
+    "message": "Artikeldetails toevoegen"
+  },
+  "includeDetailsHint": {
+    "message": "Voegt product-id's, links en bezorgadres toe. Opent één pagina per artikel."
+  },
+  "includeTransactions": {
+    "message": "Transactiedetails toevoegen"
+  },
+  "includeTransactionsHint": {
+    "message": "Opent extra pagina's voor betalingen en echte totalen (trager)"
+  },
+  "downloadInvoices": {
+    "message": "Facturen downloaden als pdf"
+  },
+  "downloadInvoicesHint": {
+    "message": "Bewaart de pdf's in je downloadmap (trager)"
+  },
+  "savedDataHint": {
+    "message": "Gelezen pagina's worden in deze browser bewaard, zodat een volgende export daar verdergaat."
+  },
+  "clearSavedData": {
+    "message": "Bewaarde gegevens wissen"
+  },
+  "clearSavedDataConfirm": {
+    "message": "Klik nogmaals om alles te wissen"
+  },
+  "savedDataCleared": {
+    "message": "Bewaarde gegevens gewist."
+  },
+  "clearSavedDataFailed": {
+    "message": "De bewaarde gegevens konden niet worden gewist."
+  },
+  "stopExport": {
+    "message": "Export stoppen"
+  },
+  "preparingExport": {
+    "message": "Export voorbereiden..."
+  },
+  "footerText": {
+    "message": "Open source, geen tracking."
+  },
+  "keepTabOpen": {
+    "message": "Laat het tabblad van bol.com open tot de export klaar is. Je kan dit venster sluiten."
+  },
+  "loadingOrders": {
+    "message": "Bestellingen laden ($1 gevonden)..."
+  },
+  "fetchingDetails": {
+    "message": "Artikel $1 van $2 lezen..."
+  },
+  "exportComplete": {
+    "message": "Export klaar: $1 bestellingen."
+  },
+  "exportIncomplete": {
+    "message": "$1 bestellingen geëxporteerd, maar $2 pagina's of facturen konden niet worden gelezen. Sommige velden zijn leeg."
+  },
+  "exportStopped": {
+    "message": "Export gestopt. Er is geen bestand bewaard. Een nieuwe export gaat verder met de pagina's die al gelezen zijn."
+  },
+  "exportFailed": {
+    "message": "Export mislukt. Probeer het opnieuw."
+  },
+  "errorSelectDates": {
+    "message": "Kies een begindatum en een einddatum."
+  },
+  "errorDateOrder": {
+    "message": "De begindatum moet voor de einddatum liggen."
+  },
+  "errorRefreshPage": {
+    "message": "De pagina reageert niet. Vernieuw het besteloverzicht en probeer het opnieuw."
+  },
+  "errorNoOrders": {
+    "message": "Geen bestellingen gevonden voor deze selectie."
+  },
+  "errorLoadingOrders": {
+    "message": "Bol.com laadt geen bestellingen meer. Er is geen bestand bewaard. Vernieuw de pagina en probeer het later opnieuw."
+  },
+  "csvHeaderOrderId": {
+    "message": "Bestelnummer"
+  },
+  "csvHeaderOrderDate": {
+    "message": "Besteldatum"
+  },
+  "csvHeaderTotalAmount": {
+    "message": "Totaalbedrag"
+  },
+  "csvHeaderCurrency": {
+    "message": "Valuta"
+  },
+  "csvHeaderTotalSavings": {
+    "message": "Totale korting"
+  },
+  "csvHeaderStatus": {
+    "message": "Status"
+  },
+  "csvHeaderItemTitle": {
+    "message": "Artikel"
+  },
+  "csvHeaderItemAsin": {
+    "message": "Artikel-ASIN"
+  },
+  "csvHeaderItemQuantity": {
+    "message": "Aantal"
+  },
+  "csvHeaderItemPrice": {
+    "message": "Artikelprijs"
+  },
+  "csvHeaderItemDiscount": {
+    "message": "Artikelkorting"
+  },
+  "csvHeaderPromotions": {
+    "message": "Acties"
+  },
+  "csvHeaderItemUrl": {
+    "message": "Artikel-URL"
+  },
+  "csvHeaderDetailsUrl": {
+    "message": "Details-URL"
+  },
+  "csvHeaderRecipientName": {
+    "message": "Naam ontvanger"
+  },
+  "csvHeaderRecipientStreet": {
+    "message": "Straat ontvanger"
+  },
+  "csvHeaderRecipientCityPostal": {
+    "message": "Plaats / postcode ontvanger"
+  },
+  "csvHeaderRecipientCountry": {
+    "message": "Land ontvanger"
+  },
+  "csvHeaderChargedAmount": {
+    "message": "Betaald bedrag"
+  },
+  "csvHeaderGiftCardAmount": {
+    "message": "Bedrag cadeaubon"
+  },
+  "csvHeaderTransactionDates": {
+    "message": "Transactiedatums"
+  },
+  "csvHeaderTransactionAmounts": {
+    "message": "Transactiebedragen"
+  }
+}

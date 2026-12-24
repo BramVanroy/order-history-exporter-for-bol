@@ -1,7 +1,7 @@
 {
-  "name": "order-history-exporter-for-amazon",
-  "version": "1.4.0",
-  "description": "Export your Amazon order history as JSON or CSV files",
+  "name": "order-history-exporter-for-bol",
+  "version": "0.1.0",
+  "description": "Export your bol.com order history as JSON or CSV files",
   "type": "module",
   "scripts": {
     "bump": "node scripts/bump.mjs",
@@ -25,7 +25,7 @@
     "prepare": "husky"
   },
   "keywords": [
-    "amazon",
+    "bol.com",
     "order-history",
     "exporter",
     "browser-extension",
@@ -44,12 +44,10 @@
     "eslint": "^10.5.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
+    "jsdom": "^31.3.0",
     "knip": "^6.17.1",
     "prettier": "^3.8.4",
     "typescript": "~6.0.3",
     "vitest": "^5.0.5"
-  },
-  "dependencies": {
-    "webextension-polyfill": "0.12.0"
   }
 }

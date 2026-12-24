@@ -69,5 +69,5 @@ link_parsers = [
 # GitHub repository info (used for commit links in changelog)
 # These values will be overridden by the git-cliff-action in CI
 [remote.github]
-owner = "xenolphthalein"
-repo = "order-history-exporter-for-amazon"
+owner = "BramVanroy"
+repo = "order-history-exporter-for-bol"

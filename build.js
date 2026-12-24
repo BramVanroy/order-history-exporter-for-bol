@@ -43,7 +43,6 @@ function copyDirRecursive(src, dest) {
  */
 async function buildForTarget(browserTarget) {
   const distDir = `dist/${browserTarget}`;
-  const isChrome = browserTarget === 'chrome';
 
   console.log(`\n🔨 Building for ${browserTarget}...`);
 
@@ -60,21 +59,20 @@ async function buildForTarget(browserTarget) {
     `${srcDir}/popup/popup.ts`,
   ];
 
-  // Chrome MV3 uses ES modules for service workers, Firefox MV2 uses IIFE
-  const format = isChrome ? 'esm' : 'iife';
-
   try {
     await esbuild.build({
       entryPoints,
       bundle: true,
       outdir: distDir,
-      format,
+      // Content scripts are classic scripts. Without their own scope, a top-level variable can
+      // collide with a property of `window`, such as `window.status`.
+      format: 'iife',
       target: 'es2020',
       minify: process.env.NODE_ENV === 'production',
       sourcemap: process.env.NODE_ENV !== 'production',
     });
 
-    console.log(`  ✓ TypeScript compiled (${format} format)`);
+    console.log(`  ✓ TypeScript compiled`);
   } catch (error) {
     console.error(`  ✗ TypeScript compilation failed:`, error);
     process.exit(1);
@@ -100,14 +98,8 @@ async function buildForTarget(browserTarget) {
   const manifestSrc = `${srcDir}/manifest.${browserTarget}.json`;
   const manifestDest = `${distDir}/manifest.json`;
 
-  if (fs.existsSync(manifestSrc)) {
-    fs.copyFileSync(manifestSrc, manifestDest);
-    console.log(`  ✓ Manifest copied (${browserTarget}-specific)`);
-  } else {
-    // Fallback to generic manifest if browser-specific doesn't exist
-    fs.copyFileSync(`${srcDir}/manifest.json`, manifestDest);
-    console.log('  ✓ Manifest copied (generic)');
-  }
+  fs.copyFileSync(manifestSrc, manifestDest);
+  console.log('  ✓ Manifest copied');
 
   // Copy icons
   const iconsDir = `${assetsDir}/icons`;

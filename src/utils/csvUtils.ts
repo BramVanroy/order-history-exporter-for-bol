@@ -1,146 +1,100 @@
-/**
- * CSV conversion utilities
- */
-
 import type { Order } from '../types';
-import { formatTransactionDatesForCSV, formatTransactionAmountsForCSV } from './transactionUtils';
 
 /**
- * Escape a value for CSV format
+ * Escape a value for CSV format.
+ *
+ * Text that a spreadsheet could read as a formula gets an apostrophe in front, because sellers
+ * choose the product titles. This also applies after a semicolon, which is the column separator of
+ * Excel in Dutch. Example: "=1+1" becomes "'=1+1". Numbers such as "-5 | 10" stay unchanged.
  */
-export function escapeCSVValue(value: string | number | undefined): string {
+export function escapeCSVValue(value: string | number | null | undefined): string {
   if (value === undefined || value === null) return '';
-  const str = String(value);
-  // If contains comma, quote, or newline, wrap in quotes and escape internal quotes
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  let str = String(value);
+  if (!/^[-\d.| ]+$/.test(str)) {
+    str = str.replace(/(^|[;\t\r\n])([\s"]*)(?=[=+\-@])/g, "$1$2'");
+  }
+  if (/[,"\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
 }
 
 /**
- * Format promotions as a string for CSV
- */
-export function formatPromotionsForCSV(
-  promotions: { description: string; amount: number }[],
-  currency: string = 'EUR'
-): string {
-  const currencyPrefix = currency === 'EUR' ? '€' : `${currency} `;
-  return promotions.map((p) => `${p.description}: ${currencyPrefix}${p.amount}`).join('; ');
-}
-
-/**
- * Convert orders to CSV format
- * @param orders - Array of orders to convert
- * @param getHeader - Function to get localized header name
- * @param includeTransactions - Whether to add Transaction Dates and Transaction Amounts columns
+ * Convert orders to CSV with one row per item. An order without items gets one row.
+ *
+ * Values that belong to the whole order, such as the recipient and the charged amount, are only
+ * written on the first row of the order, so that a column can be summed.
+ *
+ * @param orders - Orders to convert
+ * @param getHeader - Returns the localized column name for a message key
+ * @param includeTransactions - Whether to add the transaction date and amount columns
  */
 export function convertOrdersToCSV(
   orders: Order[],
-  getHeader: (key: string) => string = (key) => key,
-  includeTransactions: boolean = false
+  getHeader: (key: string) => string,
+  includeTransactions: boolean
 ): string {
   const headers = [
-    getHeader('csvHeaderOrderId'),
-    getHeader('csvHeaderOrderDate'),
-    getHeader('csvHeaderTotalAmount'),
-    getHeader('csvHeaderCurrency'),
-    getHeader('csvHeaderTotalSavings'),
-    getHeader('csvHeaderStatus'),
-    getHeader('csvHeaderItemTitle'),
-    getHeader('csvHeaderItemAsin'),
-    getHeader('csvHeaderItemQuantity'),
-    getHeader('csvHeaderItemPrice'),
-    getHeader('csvHeaderItemDiscount'),
-    getHeader('csvHeaderPromotions'),
-    getHeader('csvHeaderItemUrl'),
-    getHeader('csvHeaderDetailsUrl'),
-    getHeader('csvHeaderRecipientName'),
-    getHeader('csvHeaderRecipientStreet'),
-    getHeader('csvHeaderRecipientCityPostal'),
-    getHeader('csvHeaderRecipientCountry'),
-    getHeader('csvHeaderChargedAmount'),
-    getHeader('csvHeaderGiftCardAmount'),
+    'csvHeaderOrderId',
+    'csvHeaderOrderDate',
+    'csvHeaderTotalAmount',
+    'csvHeaderCurrency',
+    'csvHeaderTotalSavings',
+    'csvHeaderStatus',
+    'csvHeaderItemTitle',
+    'csvHeaderItemAsin',
+    'csvHeaderItemQuantity',
+    'csvHeaderItemPrice',
+    'csvHeaderItemDiscount',
+    'csvHeaderPromotions',
+    'csvHeaderItemUrl',
+    'csvHeaderDetailsUrl',
+    'csvHeaderRecipientName',
+    'csvHeaderRecipientStreet',
+    'csvHeaderRecipientCityPostal',
+    'csvHeaderRecipientCountry',
+    'csvHeaderChargedAmount',
+    'csvHeaderGiftCardAmount',
+    ...(includeTransactions ? ['csvHeaderTransactionDates', 'csvHeaderTransactionAmounts'] : []),
   ];
+  const rows = [headers.map((key) => escapeCSVValue(getHeader(key)))];
 
-  if (includeTransactions) {
-    headers.push(getHeader('csvHeaderTransactionDates'));
-    headers.push(getHeader('csvHeaderTransactionAmounts'));
+  for (const order of orders) {
+    const transactions = order.transactions ?? [];
+    const items = order.items.length > 0 ? order.items : [undefined];
+    items.forEach((item, index) => {
+      const onFirstRow = <T>(value: T): T | undefined => (index === 0 ? value : undefined);
+      const values = [
+        order.orderId,
+        order.orderDate,
+        order.totalAmount,
+        order.currency,
+        onFirstRow(order.totalSavings),
+        order.orderStatus,
+        item?.title,
+        item?.asin,
+        item?.quantity,
+        item?.price,
+        item?.discount,
+        onFirstRow(order.promotions.map((p) => `${p.description}: €${p.amount}`).join('; ')),
+        item?.itemUrl,
+        order.detailsUrl,
+        onFirstRow(order.recipientName),
+        onFirstRow(order.recipientStreet),
+        onFirstRow(order.recipientCityPostal),
+        onFirstRow(order.recipientCountry),
+        onFirstRow(order.chargedAmount),
+        onFirstRow(order.giftCardAmount),
+      ];
+      if (includeTransactions) {
+        values.push(
+          onFirstRow(transactions.map((transaction) => transaction.date).join(' | ')),
+          onFirstRow(transactions.map((transaction) => transaction.amount).join(' | '))
+        );
+      }
+      rows.push(values.map(escapeCSVValue));
+    });
   }
 
-  const rows: string[] = [headers.join(',')];
-
-  orders.forEach((order) => {
-    const promotionsStr = formatPromotionsForCSV(order.promotions, order.currency);
-    const transactions = order.transactions ?? [];
-    const txDates = includeTransactions
-      ? escapeCSVValue(formatTransactionDatesForCSV(transactions))
-      : null;
-    const txAmounts = includeTransactions
-      ? escapeCSVValue(formatTransactionAmountsForCSV(transactions))
-      : null;
-
-    const txColumns = (firstRow: boolean): (string | number)[] => {
-      if (!includeTransactions) return [];
-      return firstRow ? [txDates ?? '', txAmounts ?? ''] : ['', ''];
-    };
-
-    if (order.items.length === 0) {
-      rows.push(
-        [
-          escapeCSVValue(order.orderId),
-          escapeCSVValue(order.orderDate),
-          order.totalAmount,
-          escapeCSVValue(order.currency),
-          order.totalSavings,
-          escapeCSVValue(order.orderStatus),
-          '',
-          '',
-          '',
-          '',
-          '',
-          escapeCSVValue(promotionsStr),
-          '',
-          escapeCSVValue(order.detailsUrl),
-          escapeCSVValue(order.recipientName),
-          escapeCSVValue(order.recipientStreet),
-          escapeCSVValue(order.recipientCityPostal),
-          escapeCSVValue(order.recipientCountry),
-          order.chargedAmount ?? '',
-          order.giftCardAmount,
-          ...txColumns(true),
-        ].join(',')
-      );
-    } else {
-      order.items.forEach((item, index) => {
-        rows.push(
-          [
-            escapeCSVValue(order.orderId),
-            escapeCSVValue(order.orderDate),
-            order.totalAmount,
-            escapeCSVValue(order.currency),
-            index === 0 ? order.totalSavings : '',
-            escapeCSVValue(order.orderStatus),
-            escapeCSVValue(item.title),
-            escapeCSVValue(item.asin),
-            item.quantity,
-            item.price,
-            item.discount,
-            index === 0 ? escapeCSVValue(promotionsStr) : '',
-            escapeCSVValue(item.itemUrl),
-            escapeCSVValue(order.detailsUrl),
-            index === 0 ? escapeCSVValue(order.recipientName) : '',
-            index === 0 ? escapeCSVValue(order.recipientStreet) : '',
-            index === 0 ? escapeCSVValue(order.recipientCityPostal) : '',
-            index === 0 ? escapeCSVValue(order.recipientCountry) : '',
-            index === 0 ? (order.chargedAmount ?? '') : '',
-            index === 0 ? order.giftCardAmount : '',
-            ...txColumns(index === 0),
-          ].join(',')
-        );
-      });
-    }
-  });
-
-  return rows.join('\n');
+  return rows.map((row) => row.join(',')).join('\n');
 }

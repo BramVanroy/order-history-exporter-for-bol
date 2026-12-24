@@ -3,26 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title data-i18n="extensionName">Order History Exporter for Amazon</title>
+    <title data-i18n="extensionName">Order History Exporter for Bol</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="container">
       <header>
-        <h1 data-i18n="popupTitle">Amazon Order Exporter</h1>
+        <h1 data-i18n="popupTitle">Bol Order Exporter</h1>
       </header>
 
-      <div id="not-amazon" class="message hidden">
-        <p data-i18n="notAmazonWarning">
-          Please navigate to your <strong>Amazon Order History</strong> page to use this extension.
+      <div id="wrong-page" class="message hidden">
+        <p data-i18n="wrongPageWarning">
+          Open your order overview on bol.com to use this extension.
         </p>
         <a
-          href="https://www.amazon.com/gp/your-account/order-history"
+          href="https://www.bol.com/be/nl/account/bestellingen/overzicht/"
           target="_blank"
           class="btn btn-link"
           data-i18n="goToOrderHistory"
         >
-          Go to Order History →
+          Go to order overview
         </a>
       </div>
 
@@ -69,11 +69,23 @@
 
           <section class="section">
             <label class="checkbox-label">
+              <input type="checkbox" id="includeDetails" />
+              <div class="checkbox-content">
+                <span data-i18n="includeDetails">Include item details</span>
+                <span class="hint" data-i18n="includeDetailsHint"
+                  >Adds product ids, links and delivery address. Opens one page per item.</span
+                >
+              </div>
+            </label>
+          </section>
+
+          <section class="section">
+            <label class="checkbox-label">
               <input type="checkbox" id="includeTransactions" />
               <div class="checkbox-content">
                 <span data-i18n="includeTransactions">Include transaction details</span>
                 <span class="hint" data-i18n="includeTransactionsHint"
-                  >Fetches an extra page per order — slower</span
+                  >Opens extra pages to add payments and real totals (slower)</span
                 >
               </div>
             </label>
@@ -85,7 +97,7 @@
               <div class="checkbox-content">
                 <span data-i18n="downloadInvoices">Download invoice PDFs</span>
                 <span class="hint" data-i18n="downloadInvoicesHint"
-                  >Saves one PDF per order to your Downloads folder (slower)</span
+                  >Saves the PDFs to your Downloads folder (slower)</span
                 >
               </div>
             </label>
@@ -109,16 +121,23 @@
             Preparing export...
           </p>
         </div>
-
-        <div id="status-message" class="status-message hidden"></div>
       </div>
+
+      <section id="saved-data-section" class="section">
+        <p class="hint" data-i18n="savedDataHint">
+          Pages that were read are saved in this browser, so a next export continues from there.
+        </p>
+        <button id="clearBtn" class="btn btn-link" data-i18n="clearSavedData">
+          Clear saved data
+        </button>
+      </section>
+
+      <div id="status-message" class="status-message hidden"></div>
 
       <footer>
         <p>
-          <span data-i18n="footerText">Open source • No tracking •</span>
-          <a
-            href="https://github.com/xenolphthalein/order-history-exporter-for-amazon"
-            target="_blank"
+          <span data-i18n="footerText">Open source, no tracking.</span>
+          <a href="https://github.com/BramVanroy/order-history-exporter-for-bol" target="_blank"
             >GitHub</a
           >
         </p>

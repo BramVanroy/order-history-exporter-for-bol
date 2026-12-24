@@ -27,7 +27,7 @@ header {
 header h1 {
   font-size: 18px;
   font-weight: 600;
-  color: #232f3e;
+  color: #0000a4;
 }
 
 .section {
@@ -62,12 +62,12 @@ header h1 {
 }
 
 .radio-label:hover {
-  border-color: #ff9900;
-  background: #fff8e5;
+  border-color: #0000a4;
+  background: #f0f0ff;
 }
 
 .radio-label input[type='radio'] {
-  accent-color: #ff9900;
+  accent-color: #0000a4;
 }
 
 .date-inputs {
@@ -103,7 +103,7 @@ header h1 {
 
 .input-group input[type='date']:focus {
   outline: none;
-  border-color: #ff9900;
+  border-color: #0000a4;
 }
 
 .btn {
@@ -123,13 +123,13 @@ header h1 {
 
 .btn-primary {
   width: 100%;
-  background: linear-gradient(to bottom, #f7dfa5, #f0c14b);
-  border: 1px solid #a88734;
-  color: #111;
+  background: #0000a4;
+  border: 1px solid #0000a4;
+  color: #fff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(to bottom, #f5d78e, #eeb933);
+  background: #00007d;
 }
 
 .btn-primary:disabled {
@@ -155,12 +155,12 @@ header h1 {
 
 .btn-link {
   background: none;
-  color: #0066c0;
+  color: #0000a4;
   padding: 8px;
 }
 
 .btn-link:hover {
-  color: #c45500;
+  color: #00007d;
   text-decoration: underline;
 }
 
@@ -173,7 +173,7 @@ header h1 {
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(to right, #ff9900, #ffb84d);
+  background: #0000a4;
   width: 0%;
   transition: width 0.3s ease;
 }
@@ -204,7 +204,14 @@ header h1 {
   border: 1px solid #f5c6cb;
 }
 
-.status-message.info {
+.status-message.warning {
+  background: #fff3cd;
+  color: #664d03;
+  border: 1px solid #ffecb5;
+}
+
+.status-message.info,
+.status-message.stopped {
   background: #d1ecf1;
   color: #0c5460;
   border: 1px solid #bee5eb;
@@ -229,7 +236,7 @@ footer {
 }
 
 footer a {
-  color: #0066c0;
+  color: #0000a4;
   text-decoration: none;
 }
 
@@ -254,52 +261,13 @@ footer a:hover {
 }
 
 .checkbox-label:hover {
-  border-color: #ff9900;
-  background: #fff8e5;
+  border-color: #0000a4;
+  background: #f0f0ff;
 }
 
 .checkbox-label input[type='checkbox'] {
   margin-top: 2px;
-  accent-color: #ff9900;
-  flex-shrink: 0;
-}
-
-.checkbox-content {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.hint {
-  font-size: 11px;
-  color: #888;
-}
-
-/* Smooth transition for settings visibility */
-#settings-section {
-  transition: opacity 0.2s ease;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-  padding: 10px 12px;
-  background: #fff;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-}
-
-.checkbox-label:hover {
-  border-color: #ff9900;
-  background: #fff8e5;
-}
-
-.checkbox-label input[type='checkbox'] {
-  margin-top: 2px;
-  accent-color: #ff9900;
+  accent-color: #0000a4;
   flex-shrink: 0;
 }
 

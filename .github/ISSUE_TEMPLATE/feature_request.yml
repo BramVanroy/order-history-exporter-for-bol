@@ -34,7 +34,7 @@ body:
     id: context
     attributes:
       label: Additional context
-      description: Use cases, examples, links, or screenshots.
+      description: Use cases, examples, links, or screenshots. This issue is public, so do not add personal data or real order data.
   - type: checkboxes
     id: terms
     attributes:

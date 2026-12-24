@@ -45,4 +45,4 @@ npm run format:check
 - [ ] I added or updated tests when behavior changed.
 - [ ] I updated documentation when needed.
 - [ ] I updated locale/messages or metadata when needed.
-- [ ] I confirmed no sensitive data was added.
+- [ ] I confirmed that all data in code, tests, documentation and screenshots is invented, and that no personal or real order data was added.

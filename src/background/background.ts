@@ -1,164 +1,110 @@
-/**
- * Order History Exporter for Amazon - Background Script
- * Handles file downloads and cross-script communication
- */
-
-import browser from 'webextension-polyfill';
-import type { DownloadData, DownloadUrlData, MessagePayload } from '../types';
+import { addMessageListener, extensionApi } from '../browserApi';
 import { DOWNLOADS_UI_OWNER_KEY } from '../constants';
+import type { DownloadFileData, DownloadResponse, RuntimeMessage } from '../types';
 import { createDownloadsUiGuard } from '../utils/downloadsUiGuard';
 
-/**
- * Get localized message from browser i18n API
- */
-function getMessage(key: string, substitutions?: string | string[]): string {
-  return browser.i18n.getMessage(key, substitutions) || key;
-}
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 const downloadsUiGuard = createDownloadsUiGuard({
-  setUiEnabled: setDownloadsUIEnabled,
+  /** Toggle Chrome's download UI. Firefox does not have this API. */
+  async setUiEnabled(enabled) {
+    const api = extensionApi.downloads as typeof extensionApi.downloads & {
+      setUiOptions?: (options: { enabled: boolean }) => Promise<void>;
+    };
+    await api.setUiOptions?.({ enabled });
+  },
   async getOwnerTabId() {
-    const stored = await browser.storage.session.get(DOWNLOADS_UI_OWNER_KEY);
+    const stored = await extensionApi.storage.session.get(DOWNLOADS_UI_OWNER_KEY);
     const tabId = stored[DOWNLOADS_UI_OWNER_KEY];
     return typeof tabId === 'number' ? tabId : undefined;
   },
   async setOwnerTabId(tabId) {
     if (tabId === undefined) {
-      await browser.storage.session.remove(DOWNLOADS_UI_OWNER_KEY);
+      await extensionApi.storage.session.remove(DOWNLOADS_UI_OWNER_KEY);
     } else {
-      await browser.storage.session.set({ [DOWNLOADS_UI_OWNER_KEY]: tabId });
+      await extensionApi.storage.session.set({ [DOWNLOADS_UI_OWNER_KEY]: tabId });
     }
   },
 });
 
-// Restore the download UI if the exporting tab is closed or navigates away
-// mid-export: its content script dies before it can restore the UI itself.
-browser.tabs.onRemoved.addListener((tabId) => {
+function restoreDownloadsUi(tabId: number): void {
   downloadsUiGuard.handleTabGone(tabId).catch((error: unknown) => {
-    console.warn('[Amazon Exporter] Failed to restore downloads UI:', error);
-  });
-});
-browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status !== 'loading') return;
-  downloadsUiGuard.handleTabGone(tabId).catch((error: unknown) => {
-    console.warn('[Amazon Exporter] Failed to restore downloads UI:', error);
-  });
-});
-
-// Listen for messages from content scripts
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-browser.runtime.onMessage.addListener((message: any, sender: any) => {
-  const msg = message as MessagePayload;
-
-  if (msg.action === 'downloadFile') {
-    return downloadFile(msg.data as DownloadData)
-      .then(() => ({ success: true }))
-      .catch((error: Error) => ({ success: false, error: error.message }));
-  }
-
-  if (msg.action === 'downloadInvoiceUrl') {
-    return downloadInvoiceUrl(msg.data as DownloadUrlData)
-      .then(() => ({ success: true }))
-      .catch((error: Error) => ({ success: false, error: error.message }));
-  }
-
-  if (msg.action === 'setDownloadsUIEnabled') {
-    const enabled = Boolean((msg.data as { enabled?: boolean } | undefined)?.enabled);
-    const tabId = (sender as browser.Runtime.MessageSender | undefined)?.tab?.id;
-    return (enabled ? downloadsUiGuard.restore() : downloadsUiGuard.suppress(tabId))
-      .then(() => ({ success: true }))
-      .catch((error: Error) => ({ success: false, error: error.message }));
-  }
-
-  if (msg.action === 'updateProgress') {
-    // Forward progress updates to popup if it's open
-    browser.runtime.sendMessage(message).catch(() => {
-      // Popup might be closed, ignore error
-    });
-  }
-
-  return undefined;
-});
-
-/**
- * Download file using the browser's download API
- */
-async function downloadFile(data: DownloadData): Promise<number> {
-  const { content, fileName, mimeType } = data;
-
-  let url: string;
-  let isObjectUrl = false;
-
-  // Check if we're in a service worker context (Chrome MV3) or regular background script (Firefox)
-  // Service workers don't have access to Blob/URL.createObjectURL
-  if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-    // Firefox: Use Blob URL
-    const blob = new Blob([content], { type: mimeType });
-    url = URL.createObjectURL(blob);
-    isObjectUrl = true;
-  } else {
-    // Chrome MV3 service worker: Use data URL
-    const base64Content = globalThis.btoa(unescape(encodeURIComponent(content)));
-    url = `data:${mimeType};base64,${base64Content}`;
-  }
-
-  try {
-    const downloadId = await browser.downloads.download({
-      url: url,
-      filename: fileName,
-      saveAs: true,
-    });
-
-    // Clean up blob URL after a delay (only for object URLs)
-    if (isObjectUrl) {
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 60000);
-    }
-
-    return downloadId;
-  } catch (error) {
-    if (isObjectUrl) {
-      URL.revokeObjectURL(url);
-    }
-    throw error;
-  }
-}
-
-/**
- * Download an invoice PDF from an Amazon URL, letting the browser reuse
- * the user's session cookies for authentication. Silent (no Save-As
- * prompt) since one export can queue dozens of invoices; conflicts are
- * uniquified so re-runs of the same order don't overwrite prior files.
- */
-async function downloadInvoiceUrl(data: DownloadUrlData): Promise<number> {
-  return browser.downloads.download({
-    url: data.url,
-    filename: data.fileName,
-    saveAs: false,
-    conflictAction: 'uniquify',
+    console.warn('[Bol Exporter] Failed to restore the downloads UI:', error);
   });
 }
 
-/**
- * Toggle Chrome's download shelf/bubble so a bulk invoice export doesn't
- * spam the UI. Requires the `downloads.ui` permission (Chrome only).
- * Firefox lacks this API, so we silently no-op. Only call through
- * `downloadsUiGuard`, which restores the UI if the exporting tab goes away.
- */
-async function setDownloadsUIEnabled(enabled: boolean): Promise<void> {
-  const api = browser.downloads as typeof browser.downloads & {
-    setUiOptions?: (options: { enabled: boolean }) => Promise<void>;
-  };
-  if (typeof api.setUiOptions !== 'function') return;
-  await api.setUiOptions({ enabled });
+extensionApi.tabs.onRemoved.addListener(restoreDownloadsUi);
+extensionApi.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === 'loading') restoreDownloadsUi(tabId);
+});
+
+async function downloadFile({ content, fileName, mimeType }: DownloadFileData): Promise<void> {
+  // Chrome's service worker has no object URLs, so it needs a data URL.
+  if (!URL.createObjectURL) {
+    const binary = Array.from(new TextEncoder().encode(content), (byte) =>
+      String.fromCharCode(byte)
+    ).join('');
+    const url = `data:${mimeType};base64,${btoa(binary)}`;
+    await extensionApi.downloads.download({ url, filename: fileName });
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  await extensionApi.downloads.download({ url, filename: fileName });
 }
 
-// Log when extension is installed or updated
-browser.runtime.onInstalled.addListener((details) => {
-  if (details.reason === 'install') {
-    console.log(getMessage('extensionInstalled'));
-  } else if (details.reason === 'update') {
-    console.log(getMessage('extensionUpdated'), browser.runtime.getManifest().version);
+/** Resolve when a download is complete. Rejects when it fails or takes longer than 30 seconds. */
+function waitForDownload(id: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const check = async (): Promise<void> => {
+      const [download] = await extensionApi.downloads.search({ id });
+      if (download?.state === 'complete') finish(resolve);
+      if (download?.state === 'interrupted') finish(() => reject(new Error(download.error)));
+    };
+    const onChanged = (delta: { id: number }): void => {
+      if (delta.id === id) check().catch(reject);
+    };
+    const finish = (settle: () => void): void => {
+      clearTimeout(timer);
+      extensionApi.downloads.onChanged.removeListener(onChanged);
+      settle();
+    };
+    const timer = setTimeout(
+      () => finish(() => reject(new Error('The download timed out'))),
+      DOWNLOAD_TIMEOUT_MS
+    );
+    extensionApi.downloads.onChanged.addListener(onChanged);
+    // The download can be complete before the listener is added.
+    check().catch(reject);
+  });
+}
+
+async function handleMessage(message: RuntimeMessage, tabId: number | undefined): Promise<void> {
+  switch (message.action) {
+    case 'downloadFile':
+      return downloadFile(message.data);
+    case 'downloadUrl':
+      return waitForDownload(
+        await extensionApi.downloads.download({
+          url: message.data.url,
+          filename: message.data.fileName,
+          conflictAction: 'uniquify',
+        })
+      );
+    case 'setDownloadsUIEnabled':
+      return message.enabled ? downloadsUiGuard.restore() : downloadsUiGuard.suppress(tabId);
   }
+}
+
+addMessageListener((message, sender, sendResponse) => {
+  const request = message as RuntimeMessage;
+  if (request.action === 'exportStatus') return;
+
+  const respond = sendResponse as (response: DownloadResponse) => void;
+  handleMessage(request, sender.tab?.id).then(
+    () => respond({ success: true }),
+    (error: unknown) => respond({ success: false, error: String(error) })
+  );
+  // Keeps the message channel open until the asynchronous response is sent.
+  return true;
 });

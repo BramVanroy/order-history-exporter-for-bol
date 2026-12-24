@@ -98,5 +98,12 @@ web-ext-artifacts/
 *.seed
 *.pid.lock
 
-# Real Amazon page captures (personal data, never commit)
+# Real page captures (personal data, never commit)
 local-fixtures/
+info/
+/*.html
+/*.xml
+
+# Export files (personal data, never commit)
+bol-orders-*
+bol-invoices/

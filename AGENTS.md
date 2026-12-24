@@ -1,4 +1,4 @@
-# AGENTS.md - Order History Exporter for Amazon
+# AGENTS.md - Order History Exporter for Bol
 
 ## Purpose
 
@@ -7,26 +7,38 @@ It combines project-specific workflows with general engineering guardrails.
 
 ## Project Snapshot
 
-- TypeScript browser extension for exporting Amazon orders as JSON/CSV.
+- TypeScript browser extension for exporting bol.com orders as JSON/CSV.
 - Dual browser targets:
-  - Firefox (Manifest V2, background script bundle format `iife`)
-  - Chrome/Chromium (Manifest V3, service worker bundle format `esm`)
+  - Firefox (Manifest V2, background script)
+  - Chrome/Chromium (Manifest V3, service worker)
+- All scripts are bundled as `iife`, because content scripts are classic scripts and a top-level variable could collide with a property of `window`.
 - Build output is generated under `dist/` and should not be edited manually.
 
 ## Repository Map
 
-- `src/background/background.ts`: download handling and runtime message bridge.
-- `src/content/content.ts`: scraping/export orchestration across Amazon order pages.
+- `src/browserApi.ts`: extension API for both browsers, message listener and localized messages.
+- `src/savedData.ts`: progress of earlier exports in `storage.local`.
+- `src/background/background.ts`: downloads.
+- `src/content/content.ts`: export state and messages.
+- `src/content/exporter.ts`: loading the overview, fetching pages and combining the results.
+- `src/content/parsers.ts`: reading data from the bol.com pages. All selectors are in this file, except for the "show more" button.
 - `src/popup/*`: popup UI (HTML/CSS/TS) and user interaction.
-- `src/constants.ts`: shared export-state and cancellation storage keys.
-- `src/utils/*.ts`: parsing, URL, date, CSV, and order utility logic.
-- `src/types/index.ts`: shared data contracts for export flow and messages.
+- `src/constants.ts`: shared download folder and storage key.
+- `src/utils/*.ts`: dates, prices, URLs, CSV, page requests and the download UI guard.
+- `src/types/index.ts`: data contracts for the export and the messages.
 - `src/manifest.firefox.json`: Firefox MV2 manifest.
 - `src/manifest.chrome.json`: Chrome MV3 manifest.
 - `src/_locales/*/messages.json`: i18n strings.
-- `tests/*.test.ts`: Vitest unit tests (primarily utility coverage).
+- `tests/*.test.ts`: Vitest tests. Tests of page parsing use jsdom.
+- `tests/fixtures.ts`: synthetic bol.com pages.
 - `build.js`: esbuild-based build pipeline for all browser targets.
 - `.husky/pre-commit`: git pre-commit quality gate.
+
+## Documentation
+
+1. Keep the notice at the top of `README.md`: the credit to the original Amazon exporter, the statement that this version is vibe-coded, and the statement that there are no guarantees and that all risk is for the user.
+2. Do not promise safety, privacy or correctness anywhere. Describe what the code does.
+3. Update `README.md` when options, fields, permissions, messages, saved data or limitations change.
 
 ## Safety and Scope
 
@@ -37,14 +49,15 @@ It combines project-specific workflows with general engineering guardrails.
    - `npm run test:watch`
    - browser launch/debug commands
 4. Do not manually edit generated output in `dist/`.
-5. Never commit secrets, personal data, or scraped order data.
+5. Never commit secrets, personal data, or scraped order data. Real page captures belong in `info/` or `local-fixtures/`, which git ignores. Use only invented values in code, comments, tests, documentation and commit messages. Never copy an order number, product id, title, amount or address from a real page.
+6. Keep the random pause before every page request and every click on "Toon meer", load pages one at a time, and stop when bol.com refuses access.
 
 ## Core Architecture Rules
 
 1. Keep responsibilities separated:
    - Popup handles UX and sends start/stop commands.
-   - Content script handles scraping, export state, cancellation, and auto-resume across order pages.
-   - Background handles downloads and message fan-out.
+   - Content script handles scraping, export state and cancellation.
+   - Background handles downloads.
 2. Reuse `src/utils` and `src/types` instead of duplicating logic in scripts.
 3. Preserve cross-browser behavior:
    - Chrome service worker constraints (no Blob URL assumption).
@@ -55,9 +68,11 @@ It combines project-specific workflows with general engineering guardrails.
    - JSON/CSV generation paths
    - tests
    - README export schema docs
-6. Preserve cancellation across page navigation:
-   - Keep storage keys centralized in `src/constants.ts`.
-   - Keep the `storage` permission in both manifests while `browser.storage.session` is used.
+6. An export runs in one page load:
+   - The state lives in the content script. The popup asks for it when it opens.
+   - Pass the `AbortSignal` to everything that waits, so that "Stop export" works immediately.
+7. Save only complete results in `src/savedData.ts`, and check them with `isUsable`, because recent orders can still change.
+8. Never export a partial order list as if it were complete. Report pages that could not be read.
 
 ## Coding Conventions
 
@@ -79,18 +94,19 @@ It combines project-specific workflows with general engineering guardrails.
 
 Add or update tests for behavior changes, bug fixes, or non-trivial refactors.
 
-- `src/utils/dateUtils.ts` -> `tests/dateUtils.test.ts`
-- `src/utils/priceUtils.ts` -> `tests/priceUtils.test.ts`
-- `src/utils/orderUtils.ts` -> `tests/orderUtils.test.ts`
+- `src/content/exporter.ts` -> `tests/exporter.test.ts`
+- `src/content/parsers.ts` -> `tests/parsers.test.ts`
+- `src/savedData.ts` -> `tests/exporter.test.ts`
 - `src/utils/csvUtils.ts` -> `tests/csvUtils.test.ts`
-- `src/utils/statusUtils.ts` -> `tests/statusUtils.test.ts`
-- `src/utils/urlUtils.ts` -> `tests/urlUtils.test.ts`
+- `src/utils/downloadsUiGuard.ts` -> `tests/downloadsUiGuard.test.ts`
+- `src/utils/dateUtils.ts`, `priceUtils.ts`, `urlUtils.ts` -> `tests/utils.test.ts`
+- `src/_locales/*` -> `tests/locales.test.ts`
 
 Test rules:
 
 1. Test behavior, not implementation details.
 2. Keep tests deterministic and isolated.
-3. Use Node/Vitest-friendly tests (no browser-only globals in unit tests).
+3. Use synthetic fixtures. Add `// @vitest-environment jsdom` to tests that need a DOM.
 
 ## Build, Lint, and Quality Commands
 

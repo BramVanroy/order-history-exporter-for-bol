@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { escapeCSVValue, formatPromotionsForCSV, convertOrdersToCSV } from '../src/utils/csvUtils';
+import { escapeCSVValue, convertOrdersToCSV as convert } from '../src/utils/csvUtils';
 import type { Order } from '../src/types';
+
+const convertOrdersToCSV = (
+  orders: Order[],
+  getHeader: (key: string) => string = (key) => key,
+  includeTransactions = false
+): string => convert(orders, getHeader, includeTransactions);
 
 describe('escapeCSVValue', () => {
   it('should return simple values as-is', () => {
@@ -24,6 +30,21 @@ describe('escapeCSVValue', () => {
     expect(escapeCSVValue('line1\nline2')).toBe('"line1\nline2"');
   });
 
+  it.each([
+    ['=1+1', "'=1+1"],
+    [' @SUM(1)', " '@SUM(1)"],
+    ['Boek;=1+1', "Boek;'=1+1"],
+    ['Boek;"=1+1;x', `"Boek;""'=1+1;x"`],
+    ['=HYPERLINK("x")', `"'=HYPERLINK(""x"")"`],
+    ['a\rb', '"a\rb"'],
+    ['-5', '-5'],
+    ['-5 | 10.5', '-5 | 10.5'],
+    [-5, '-5'],
+    ['USB-C kabel - 2 m', 'USB-C kabel - 2 m'],
+  ])('should neutralize formulas: %j', (value, expected) => {
+    expect(escapeCSVValue(value)).toBe(expected);
+  });
+
   it('should handle undefined and null', () => {
     expect(escapeCSVValue(undefined)).toBe('');
     expect(escapeCSVValue(null as unknown as string)).toBe('');
@@ -38,34 +59,6 @@ describe('escapeCSVValue', () => {
   });
 });
 
-describe('formatPromotionsForCSV', () => {
-  it('should format single promotion', () => {
-    const promotions = [{ description: 'Coupon discount', amount: 5.0 }];
-    expect(formatPromotionsForCSV(promotions)).toBe('Coupon discount: €5');
-  });
-
-  it('should format multiple promotions with semicolon separator', () => {
-    const promotions = [
-      { description: 'Coupon', amount: 5.0 },
-      { description: 'Prime', amount: 3.5 },
-    ];
-    expect(formatPromotionsForCSV(promotions)).toBe('Coupon: €5; Prime: €3.5');
-  });
-  it('should format AED promotions with the order currency', () => {
-    const promotions = [{ description: 'Coupon', amount: 5.0 }];
-    expect(formatPromotionsForCSV(promotions, 'AED')).toBe('Coupon: AED 5');
-  });
-
-  it('should default promotion formatting to EUR', () => {
-    const promotions = [{ description: 'Coupon', amount: 5.0 }];
-    expect(formatPromotionsForCSV(promotions)).toBe('Coupon: €5');
-  });
-
-  it('should return empty string for no promotions', () => {
-    expect(formatPromotionsForCSV([])).toBe('');
-  });
-});
-
 describe('convertOrdersToCSV', () => {
   const createOrder = (overrides: Partial<Order> = {}): Order => ({
     orderId: '123-4567890-1234567',
@@ -74,7 +67,7 @@ describe('convertOrdersToCSV', () => {
     currency: 'EUR',
     items: [],
     orderStatus: 'Delivered',
-    detailsUrl: 'https://amazon.de/order-details/123',
+    detailsUrl: 'https://www.bol.com/be/nl/account/bestellingen/details/123',
     promotions: [],
     totalSavings: 0,
     recipientName: '',
@@ -85,15 +78,14 @@ describe('convertOrdersToCSV', () => {
     giftCardAmount: 0,
     ...overrides,
   });
-  it('should format promotions using the order currency', () => {
+  it('should format promotions with their amount in euro', () => {
     const orders = [
       createOrder({
-        currency: 'AED',
         promotions: [{ description: 'Coupon', amount: 5.0 }],
       }),
     ];
     const csv = convertOrdersToCSV(orders);
-    expect(csv).toContain('Coupon: AED 5');
+    expect(csv).toContain('Coupon: €5');
   });
 
   it('should create CSV with headers', () => {
@@ -128,7 +120,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 29.99,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000001',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
           },
           {
             title: 'Product 2',
@@ -136,7 +128,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 2,
             price: 15.0,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000002',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000002',
           },
         ],
       }),
@@ -159,7 +151,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 29.99,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000001',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
           },
           {
             title: 'Product 2',
@@ -167,7 +159,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 15.0,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000002',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000002',
           },
         ],
       }),
@@ -193,7 +185,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 29.99,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000001',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
           },
         ],
       }),
@@ -213,25 +205,25 @@ describe('convertOrdersToCSV', () => {
   it('should include recipient values for an order without items', () => {
     const orders = [
       createOrder({
-        recipientName: 'Jeremy Ferand',
-        recipientStreet: '2, Lieu-dit La Croix des Marais',
-        recipientCityPostal: 'Châteaumeillant 18370',
+        recipientName: 'Example Person',
+        recipientStreet: '1, Example Street',
+        recipientCityPostal: 'Example City 1000',
         recipientCountry: 'France',
       }),
     ];
     const csv = convertOrdersToCSV(orders);
-    expect(csv).toContain('Jeremy Ferand');
-    expect(csv).toContain('"2, Lieu-dit La Croix des Marais"');
-    expect(csv).toContain('Châteaumeillant 18370');
+    expect(csv).toContain('Example Person');
+    expect(csv).toContain('"1, Example Street"');
+    expect(csv).toContain('Example City 1000');
     expect(csv).toContain('France');
   });
 
   it('should only include recipient on the first item row of a multi-item order', () => {
     const orders = [
       createOrder({
-        recipientName: 'Jeremy Ferand',
-        recipientStreet: '2, Lieu-dit La Croix des Marais',
-        recipientCityPostal: 'Châteaumeillant 18370',
+        recipientName: 'Example Person',
+        recipientStreet: '1, Example Street',
+        recipientCityPostal: 'Example City 1000',
         recipientCountry: 'France',
         items: [
           {
@@ -240,7 +232,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 29.99,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000001',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
           },
           {
             title: 'Product 2',
@@ -248,7 +240,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 15.0,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000002',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000002',
           },
         ],
       }),
@@ -257,7 +249,7 @@ describe('convertOrdersToCSV', () => {
     const lines = csv.split('\n');
 
     // First item row should carry the recipient
-    expect(lines[1]).toContain('Jeremy Ferand');
+    expect(lines[1]).toContain('Example Person');
     // Second item row should not repeat the recipient: the last 4 columns must
     // be empty, which serializes as four trailing commas at the end of the row.
     // Assert this directly instead of splitting on ',', which is not CSV-safe
@@ -297,7 +289,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 29.99,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000001',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
           },
           {
             title: 'Product 2',
@@ -305,7 +297,7 @@ describe('convertOrdersToCSV', () => {
             quantity: 1,
             price: 15.0,
             discount: 0,
-            itemUrl: 'https://amazon.de/dp/B000000002',
+            itemUrl: 'https://www.bol.com/be/nl/p/title/B000000002',
           },
         ],
       }),
@@ -350,7 +342,7 @@ describe('convertOrdersToCSV', () => {
               quantity: 1,
               price: 14.93,
               discount: 0,
-              itemUrl: 'https://amazon.de/dp/B000000001',
+              itemUrl: 'https://www.bol.com/be/nl/p/title/B000000001',
             },
             {
               title: 'Product 2',
@@ -358,7 +350,7 @@ describe('convertOrdersToCSV', () => {
               quantity: 1,
               price: 61.01,
               discount: 0,
-              itemUrl: 'https://amazon.de/dp/B000000002',
+              itemUrl: 'https://www.bol.com/be/nl/p/title/B000000002',
             },
           ],
         }),

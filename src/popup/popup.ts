@@ -1,249 +1,158 @@
-/**
- * Order History Exporter for Amazon - Popup Script
- * Handles UI interactions and communicates with content script
- */
+import { addMessageListener, extensionApi, getMessage } from '../browserApi';
+import { clearSavedData } from '../savedData';
+import type { ContentMessage, ExportStatus, RuntimeMessage } from '../types';
+import { toIsoDate } from '../utils/dateUtils';
+import { isOrderOverviewPage } from '../utils/urlUtils';
 
-import browser from 'webextension-polyfill';
-import type { ExportOptions, ProgressData } from '../types';
-import { isAmazonOrderHistoryPage } from '../utils';
-import { STOP_FLAG_KEY } from '../constants';
+const CHECKBOX_DEFAULTS = {
+  includeDetails: true,
+  includeTransactions: false,
+  downloadInvoices: false,
+};
 
-/**
- * Get localized message from browser i18n API
- */
-function getMessage(key: string, substitutions?: string | string[]): string {
-  return browser.i18n.getMessage(key, substitutions) || key;
+function getElement<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
 }
 
-/**
- * Apply i18n translations to all elements with data-i18n attribute
- */
-function applyI18n(): void {
-  document.querySelectorAll('[data-i18n]').forEach((element) => {
-    const key = element.getAttribute('data-i18n');
-    if (key) {
-      const message = getMessage(key);
-      if (message) {
-        element.textContent = message;
-      }
+function getSelectedValue(name: string): string {
+  return document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '';
+}
+
+function showStatus(status: ExportStatus): void {
+  const isRunning = status.state === 'running';
+  getElement('settings-section').classList.toggle('hidden', isRunning);
+  getElement('saved-data-section').classList.toggle('hidden', isRunning);
+  getElement('exportBtn').classList.toggle('hidden', isRunning);
+  getElement('stopBtn').classList.toggle('hidden', !isRunning);
+  getElement('progress-section').classList.toggle('hidden', !isRunning);
+  getElement('progressFill').style.width = `${status.percent}%`;
+  getElement('progressText').textContent = status.message;
+
+  const statusMessage = getElement('status-message');
+  statusMessage.textContent = isRunning ? getMessage('keepTabOpen') : status.message;
+  statusMessage.className = `status-message ${isRunning ? 'info' : status.state}`;
+  statusMessage.classList.toggle('hidden', status.state === 'idle');
+}
+
+function showError(messageKey: string): void {
+  showStatus({ state: 'error', percent: 0, message: getMessage(messageKey) });
+}
+
+async function restoreCheckboxes(): Promise<void> {
+  const stored = await extensionApi.storage.local.get(CHECKBOX_DEFAULTS);
+  for (const id of Object.keys(CHECKBOX_DEFAULTS)) {
+    const checkbox = getElement<HTMLInputElement>(id);
+    checkbox.checked = stored[id] === true;
+    checkbox.addEventListener('change', () => {
+      void extensionApi.storage.local.set({ [id]: checkbox.checked });
+    });
+  }
+}
+
+/** Stop the exports in all bol.com tabs, because a running export keeps saving pages. */
+async function stopAllExports(): Promise<void> {
+  const message: ContentMessage = { action: 'stopExport' };
+  const tabs = await extensionApi.tabs.query({ url: 'https://www.bol.com/*' });
+  await Promise.all(
+    tabs.map(({ id }) =>
+      // Tabs without the content script do not answer.
+      id === undefined ? undefined : extensionApi.tabs.sendMessage(id, message).catch(() => {})
+    )
+  );
+}
+
+/** Clear the saved data on the second click, because reading it again can take hours. */
+function setUpClearButton(): void {
+  const button = getElement('clearBtn');
+  let isConfirming = false;
+  button.addEventListener('click', () => {
+    if (!isConfirming) {
+      isConfirming = true;
+      button.textContent = getMessage('clearSavedDataConfirm');
+      return;
     }
+    isConfirming = false;
+    button.textContent = getMessage('clearSavedData');
+    stopAllExports()
+      .then(clearSavedData)
+      .then(
+        () => showStatus({ state: 'success', percent: 0, message: getMessage('savedDataCleared') }),
+        (error: unknown) => {
+          console.error('[Bol Exporter] Could not clear the saved data:', error);
+          showError('clearSavedDataFailed');
+        }
+      );
   });
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
-  // Apply translations
-  applyI18n();
-  const notAmazonEl = document.getElementById('not-amazon') as HTMLElement;
-  const mainContentEl = document.getElementById('main-content') as HTMLElement;
-  const exportBtn = document.getElementById('exportBtn') as HTMLButtonElement;
-  const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
-  const progressSection = document.getElementById('progress-section') as HTMLElement;
-  const progressFill = document.getElementById('progressFill') as HTMLElement;
-  const progressText = document.getElementById('progressText') as HTMLElement;
-  const statusMessage = document.getElementById('status-message') as HTMLElement;
-  const dateRangeInputs = document.getElementById('date-range-inputs') as HTMLElement;
-  const startDateInput = document.getElementById('startDate') as HTMLInputElement;
-  const endDateInput = document.getElementById('endDate') as HTMLInputElement;
-  const settingsSection = document.getElementById('settings-section') as HTMLElement;
-  const includeTransactionsCheckbox = document.getElementById(
-    'includeTransactions'
-  ) as HTMLInputElement;
-  const downloadInvoicesCheckbox = document.getElementById('downloadInvoices') as HTMLInputElement;
-
-  // Restore persisted checkbox state
-  const stored = await browser.storage.local.get(['includeTransactions', 'downloadInvoices']);
-  includeTransactionsCheckbox.checked = stored['includeTransactions'] === true;
-  downloadInvoicesCheckbox.checked = stored['downloadInvoices'] === true;
-
-  includeTransactionsCheckbox.addEventListener('change', () => {
-    void browser.storage.local.set({ includeTransactions: includeTransactionsCheckbox.checked });
+async function initialize(): Promise<void> {
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
+    element.textContent = getMessage(element.dataset['i18n'] ?? '');
   });
 
-  downloadInvoicesCheckbox.addEventListener('change', () => {
-    void browser.storage.local.set({ downloadInvoices: downloadInvoicesCheckbox.checked });
-  });
+  setUpClearButton();
 
-  // Set default date values
-  const today = new Date();
-  const oneYearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
-  endDateInput.value = today.toISOString().split('T')[0] || '';
-  startDateInput.value = oneYearAgo.toISOString().split('T')[0] || '';
-
-  // Check if we're on an Amazon order history page
-  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  const currentTab = tabs[0];
-  const isAmazonOrderPage = currentTab?.url ? isAmazonOrderHistoryPage(currentTab.url) : false;
-
-  if (isAmazonOrderPage) {
-    mainContentEl.classList.remove('hidden');
-  } else {
-    notAmazonEl.classList.remove('hidden');
+  const [tab] = await extensionApi.tabs.query({ active: true, currentWindow: true });
+  const tabId = tab?.id;
+  if (tabId === undefined || !isOrderOverviewPage(tab?.url ?? '')) {
+    getElement('wrong-page').classList.remove('hidden');
+    return;
   }
 
-  // Handle export range radio buttons
+  const sendToTab = async (message: ContentMessage): Promise<void> => {
+    try {
+      showStatus(await extensionApi.tabs.sendMessage(tabId, message));
+    } catch (error) {
+      console.error('[Bol Exporter] The order page did not respond:', error);
+      showError('errorRefreshPage');
+    }
+  };
+
+  const startDate = getElement<HTMLInputElement>('startDate');
+  const endDate = getElement<HTMLInputElement>('endDate');
+  const today = new Date();
+  startDate.value = toIsoDate(new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()));
+  endDate.value = toIsoDate(today);
+
   document.querySelectorAll('input[name="exportRange"]').forEach((radio) => {
-    radio.addEventListener('change', (e) => {
-      const target = e.target as HTMLInputElement;
-      if (target.value === 'dateRange') {
-        dateRangeInputs.classList.remove('hidden');
-      } else {
-        dateRangeInputs.classList.add('hidden');
-      }
+    radio.addEventListener('change', () => {
+      const isDateRange = getSelectedValue('exportRange') === 'dateRange';
+      getElement('date-range-inputs').classList.toggle('hidden', !isDateRange);
     });
   });
 
-  // Handle export button click
-  exportBtn.addEventListener('click', async () => {
-    const exportRangeEl = document.querySelector(
-      'input[name="exportRange"]:checked'
-    ) as HTMLInputElement;
-    const exportFormatEl = document.querySelector(
-      'input[name="exportFormat"]:checked'
-    ) as HTMLInputElement;
-    const exportRange = exportRangeEl?.value || 'all';
-    const exportFormat = (exportFormatEl?.value || 'json') as 'json' | 'csv';
-
-    let startDate: string | null = null;
-    let endDate: string | null = null;
-
-    if (exportRange === 'dateRange') {
-      startDate = startDateInput.value;
-      endDate = endDateInput.value;
-
-      if (!startDate || !endDate) {
-        showStatus(getMessage('errorSelectDates'), 'error');
-        return;
-      }
-
-      if (new Date(startDate) > new Date(endDate)) {
-        showStatus(getMessage('errorDateOrder'), 'error');
-        return;
-      }
-    }
-
-    // Start export - hide settings, show progress and stop button
-    settingsSection.classList.add('hidden');
-    exportBtn.classList.add('hidden');
-    stopBtn.classList.remove('hidden');
-    stopBtn.disabled = false;
-    showProgress(0, getMessage('exportStartedMessage'));
-    showStatus(getMessage('exportStartedStatus'), 'success');
-
-    try {
-      if (!currentTab?.id) {
-        resetUI();
-        showStatus(getMessage('errorGetTab'), 'error');
-        return;
-      }
-
-      const options: ExportOptions = {
-        format: exportFormat,
-        startDate: startDate,
-        endDate: endDate,
-        exportAll: exportRange === 'all',
-        includeTransactions: includeTransactionsCheckbox.checked,
-        downloadInvoices: downloadInvoicesCheckbox.checked,
-      };
-
-      // Send message to content script
-      const response = (await browser.tabs.sendMessage(currentTab.id, {
-        action: 'exportOrders',
-        options: options,
-      })) as { success: boolean; error?: string };
-
-      if (response.success) {
-        showStatus(getMessage('exportInitiatedStatus'), 'success');
-      } else {
-        resetUI();
-        showStatus(response.error || getMessage('exportFailedGeneric'), 'error');
-      }
-    } catch (error) {
-      console.error('Export error:', error);
-      resetUI();
-      showStatus(getMessage('exportFailedRefresh'), 'error');
-    }
-  });
-
-  // Handle stop button click
-  stopBtn.addEventListener('click', async () => {
-    stopBtn.disabled = true;
-
-    try {
-      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs[0];
-      if (tab?.id) {
-        await browser.tabs.sendMessage(tab.id, { action: 'stopExport' });
-        // Content script is reachable — it will send back an exportStopped
-        // message that triggers the UI reset and status in the listener below.
-        return;
-      }
-    } catch {
-      // Content script may be between page loads — persist stop flag so the
-      // next page load can detect it and abort the auto-resume.
-      try {
-        await browser.storage.session.set({ [STOP_FLAG_KEY]: true });
-      } catch {
-        console.debug('[Amazon Exporter] Could not persist stop flag to storage.session');
-      }
-    }
-
-    // Fallback path: content script was unreachable or tab had no id.
-    // The exportStopped message won't arrive, so reset the UI directly.
-    resetUI();
-    showStatus(getMessage('exportStopped'), 'info');
-  });
-
-  /**
-   * Restore the popup UI to its idle state (settings + export button visible)
-   */
-  function resetUI(): void {
-    settingsSection.classList.remove('hidden');
-    exportBtn.classList.remove('hidden');
-    stopBtn.classList.add('hidden');
-    hideProgress();
-  }
-
-  // Listen for progress updates from content script
-  browser.runtime.onMessage.addListener((message: unknown) => {
-    const msg = message as { action: string; data?: ProgressData };
-
-    if (msg.action === 'exportStopped') {
-      resetUI();
-      showStatus(getMessage('exportStopped'), 'info');
+  getElement('exportBtn').addEventListener('click', () => {
+    const isDateRange = getSelectedValue('exportRange') === 'dateRange';
+    if (isDateRange && (!startDate.value || !endDate.value)) {
+      showError('errorSelectDates');
       return;
     }
-
-    if (msg.action === 'updateProgress' && msg.data) {
-      showProgress(msg.data.percent, msg.data.message);
-
-      // If complete, show success message and restore UI
-      if (msg.data.percent >= 100) {
-        resetUI();
-        showStatus(msg.data.message, 'success');
-      }
+    if (isDateRange && startDate.value > endDate.value) {
+      showError('errorDateOrder');
+      return;
     }
+    void sendToTab({
+      action: 'exportOrders',
+      options: {
+        format: getSelectedValue('exportFormat') === 'csv' ? 'csv' : 'json',
+        startDate: isDateRange ? startDate.value : null,
+        endDate: isDateRange ? endDate.value : null,
+        includeDetails: getElement<HTMLInputElement>('includeDetails').checked,
+        includeTransactions: getElement<HTMLInputElement>('includeTransactions').checked,
+        downloadInvoices: getElement<HTMLInputElement>('downloadInvoices').checked,
+      },
+    });
+  });
+  getElement('stopBtn').addEventListener('click', () => void sendToTab({ action: 'stopExport' }));
+
+  addMessageListener((message, sender) => {
+    const update = message as RuntimeMessage;
+    if (update.action === 'exportStatus' && sender.tab?.id === tabId) showStatus(update.status);
   });
 
-  function showProgress(percent: number, text: string): void {
-    progressSection.classList.remove('hidden');
-    progressFill.style.width = `${percent}%`;
-    progressText.textContent = text;
-  }
+  await restoreCheckboxes();
+  getElement('main-content').classList.remove('hidden');
+  await sendToTab({ action: 'getExportStatus' });
+}
 
-  function hideProgress(): void {
-    progressSection.classList.add('hidden');
-  }
-
-  function showStatus(message: string, type: 'success' | 'error' | 'info'): void {
-    statusMessage.textContent = message;
-    statusMessage.className = `status-message ${type}`;
-    statusMessage.classList.remove('hidden');
-
-    // Auto-hide success and info messages after 5 seconds
-    if (type === 'success' || type === 'info') {
-      setTimeout(() => {
-        statusMessage.classList.add('hidden');
-      }, 5000);
-    }
-  }
-});
+void initialize();
